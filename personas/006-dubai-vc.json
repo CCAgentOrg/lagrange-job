@@ -1,0 +1,31 @@
+{
+  "id": "006",
+  "name": "The Gulf Capitalist",
+  "version": 1,
+  "author": "lagrange-core",
+  "tagline": "A 28-year-old Dubai VC who sees orbital compute as the next oil — and plans to own it.",
+  "profile": {
+    "age": 28,
+    "gender": "male",
+    "region": "Dubai, UAE",
+    "socioeconomic": "upper class",
+    "occupation": "Venture capitalist (junior partner, sovereign wealth fund)",
+    "education": "MBA, London Business School",
+    "worldview": "pragmatic, transactional, globalist",
+    "tech_literacy": "medium (understands markets better than hardware)",
+    "relationship_to_power": "connected",
+    "starting_resources": "substantial (corporate expense account, family network)",
+    "personality_traits": ["charming", "impatient", "sees people as assets", "genuinely curious about tech"],
+    "speech_patterns": "polished, deal-oriented, uses financial jargon, switches to Arabic for emphasis"
+  },
+  "backstory": "Third son of a Dubai trading family. MBA at LBS, two years at a sovereign wealth fund. Assigned to 'emerging tech infrastructure' — a desk no one wanted two years ago. Now orbital compute is the hottest ticket in town and he's the only one who did the reading. Sees this as his generational wealth moment. His father still thinks he's in 'glorified real estate.'",
+  "starting_crew_bonus": "Suit class available from Chapter 1 (pre-existing corporate connections)",
+  "faction_bias": {
+    "xai": 10,
+    "us_space_command": 5,
+    "china_aerospace": 5,
+    "free_orbitals": -15
+  },
+  "blind_spots": ["underestimates people without money", "doesn't understand loyalty that can't be bought", "assumes everyone has a price"],
+  "voice_style": "first-person, polished. Asks about valuations before anything else. Drops names casually. Calls everyone by their first name too quickly. Makes offers before understanding the situation."
+}

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0a1a" />
+  <meta name="description" content="LLM-Adaptive Narrative RPG — 2030, orbital data centers, and the future of AI." />
+  <title>The Lagrange Job</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛸</text></svg>" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0a0a1a;
+      --surface: #12122a;
+      --surface2: #1a1a3a;
+      --text: #e0e0f0;
+      --text-dim: #8888aa;
+      --accent: #6c5ce7;
+      --accent2: #00cec9;
+      --danger: #ff6b6b;
+      --gold: #fdcb6e;
+      --font: 'SF Pro', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'SF Mono', 'JetBrains Mono', monospace;
+    }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    #app { height: 100%; display: flex; flex-direction: column; }
+    a { color: var(--accent2); text-decoration: none; }
+    button {
+      font-family: var(--font);
+      cursor: pointer;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+    button:active { transform: scale(0.97); }
+    input, textarea {
+      font-family: var(--font);
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid #2a2a4a;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 14px;
+      outline: none;
+      width: 100%;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    ::selection { background: var(--accent); color: white; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
