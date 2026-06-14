@@ -62,13 +62,13 @@ export interface Message {
 }
 
 export interface ProviderConfig {
+  id: string
   name: string
   model: string
-  baseUrl: string
 }
 
 export const PROVIDERS: Record<string, ProviderConfig> = {
-  'opencode-zen': { name: 'OpenCode Zen', model: 'deepseek-v4-flash', baseUrl: 'https://opencode.ai/zen/v1' },
-  'openai': { name: 'OpenAI', model: 'gpt-4o', baseUrl: 'https://api.openai.com/v1' },
-  'anthropic': { name: 'Anthropic', model: 'claude-sonnet-4-20250514', baseUrl: 'https://api.anthropic.com/v1' },
+  'opencode-zen': { id: 'opencode-zen', name: 'OpenCode Zen', model: 'deepseek-v4-flash' },
+  'openai': { id: 'openai', name: 'OpenAI', model: 'gpt-4o' },
+  'anthropic': { id: 'anthropic', name: 'Anthropic', model: 'claude-sonnet-4-20250514' },
 }

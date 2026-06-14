@@ -1,8 +1,8 @@
 import type { Message, ProviderConfig } from './types'
 
 /**
- * Call the LLM from the browser.
- * Returns [content, inputTokens, outputTokens] or throws.
+ * Call the LLM via the nginx proxy (no CORS).
+ * Returns [content, inputTokens, outputTokens].
  */
 export async function callLlm(
   messages: Message[],
@@ -10,7 +10,7 @@ export async function callLlm(
   provider: ProviderConfig,
 ): Promise<[string, number, number]> {
   if (provider.id === 'anthropic') {
-    return callAnthropic(messages, apiKey, provider)
+    return callAnthropic(messages, apiKey)
   }
   return callOpenAiLike(messages, apiKey, provider)
 }
@@ -20,15 +20,17 @@ async function callOpenAiLike(
   apiKey: string,
   provider: ProviderConfig,
 ): Promise<[string, number, number]> {
-  const res = await fetch(`${provider.baseUrl}/chat/completions`, {
+  const path = provider.id === 'openai' ? '/api/openai' : '/api/zen'
+  const proxyUrl = `${window.location.origin}${path}/v1/chat/completions`
+
+  const res = await fetch(proxyUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,
-      ...(provider.extraHeaders || {}),
     },
     body: JSON.stringify({
-      model: provider.defaultModel,
+      model: provider.model,
       messages,
       max_tokens: 4096,
       temperature: 0.9,
@@ -49,7 +51,6 @@ async function callOpenAiLike(
 async function callAnthropic(
   messages: Message[],
   apiKey: string,
-  provider: ProviderConfig,
 ): Promise<[string, number, number]> {
   const system = messages.find(m => m.role === 'system')?.content || ''
   const apiMessages = messages.filter(m => m.role !== 'system').map(m => ({
@@ -57,7 +58,8 @@ async function callAnthropic(
     content: m.content,
   }))
 
-  const res = await fetch(`${provider.baseUrl}/messages`, {
+  const proxyUrl = `${window.location.origin}/api/anthropic/v1/messages`
+  const res = await fetch(proxyUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -65,7 +67,7 @@ async function callAnthropic(
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: provider.defaultModel,
+      model: 'claude-sonnet-4-20250514',
       system,
       messages: apiMessages,
       max_tokens: 4096,
