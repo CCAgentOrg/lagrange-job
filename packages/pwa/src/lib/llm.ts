@@ -45,8 +45,13 @@ async function callOpenAiLike(
     clearTimeout(timeout)
 
     if (!res.ok) {
-      const err = await res.text().catch(() => res.statusText)
-      throw new Error(`API ${res.status}: ${err.slice(0, 200)}`)
+      const errText = await res.text().catch(() => res.statusText)
+      let errMsg = errText
+      try {
+        const errJson = JSON.parse(errText)
+        errMsg = errJson.error?.message || errJson.message || errText
+      } catch { /* use raw text */ }
+      throw new Error(`API ${res.status}: ${errMsg.slice(0, 200)}`)
     }
 
     const data = await res.json()

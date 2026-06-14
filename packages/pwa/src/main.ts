@@ -143,7 +143,10 @@ function renderGameContent(s: AppState) {
 
   if (!sceneEl || !choicesEl) return
 
-  if (s.lastScene) {
+  if (s.error && !s.lastScene) {
+    // Error state with no scene yet — clear the spinner, show nothing here (error shown in gameErrorEl)
+    sceneEl.innerHTML = ''
+  } else if (s.lastScene) {
     const clean = s.lastScene.replace(/---STATE---[\s\S]*?(?:---|$)/, '').trim()
     sceneEl.innerHTML = `<p>${escapeHtml(clean.replace(/\n/g, '<br>'))}</p>`
   } else if (s.loading) {
