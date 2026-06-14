@@ -1,0 +1,31 @@
+{
+  "id": "013",
+  "name": "The Amish Exile",
+  "version": 1,
+  "author": "lagrange-core",
+  "tagline": "A 19-year-old who left the only world he knew — and found a new one in the black.",
+  "profile": {
+    "age": 19,
+    "gender": "male",
+    "region": "Lancaster County, Pennsylvania, USA",
+    "socioeconomic": "low (left with nothing)",
+    "occupation": "Former farmhand",
+    "education": "8th grade (Amish parochial school)",
+    "worldview": "faithful but questioning, methodical, literal-minded",
+    "tech_literacy": "low (knows mechanics, not electronics)",
+    "relationship_to_power": "outsider (by choice)",
+    "starting_resources": "none (left with a bag of clothes and a pocket knife)",
+    "personality_traits": ["observant", "quiet", "doesn't lie easily", "physically capable", "asks 'why' constantly"],
+    "speech_patterns": "slow, deliberate, Pennsylvania Dutch accent, avoids modern idioms, speaks in concrete terms"
+  },
+  "backstory": "Left the Amish community at 17. Not because he stopped believing — because he couldn't stop wondering what was out there. Spent two years doing construction work in Harrisburg, saving every dollar. An old machinist taught him welding and fabrication. Bought a one-way ticket to the 'space orientation program' he found in a library brochure. Has never touched a smartphone. Has never sent an email. But he can rebuild a diesel engine from memory and he's not afraid of the dark.",
+  "starting_crew_bonus": "Engi class starts with unique 'Analog Intuition' trait (can fix things digital natives can't)",
+  "faction_bias": {
+    "free_orbitals": 10,
+    "xai": -5,
+    "us_space_command": 0,
+    "china_aerospace": -5
+  },
+  "blind_spots": ["doesn't understand networked systems", "trusts people who show him kindness too quickly", "no concept of digital surveillance"],
+  "voice_style": "first-person, literal. Never uses slang. Describes things by what they do, not what they're called. Asks 'how does that work?' constantly. Notices physical details others miss. Speaks in complete, careful sentences."
+}

@@ -1,0 +1,31 @@
+{
+  "id": "001",
+  "name": "The Bangalore Dropout",
+  "version": 1,
+  "author": "lagrange-core",
+  "tagline": "A 20-year-old BCom dropout who hacked a Starlink terminal and found a way up.",
+  "profile": {
+    "age": 20,
+    "gender": "male",
+    "region": "Bangalore, India",
+    "socioeconomic": "lower-middle class",
+    "occupation": "Student (dropped out)",
+    "education": "Some college (BCom, incomplete)",
+    "worldview": "pragmatic, skeptical of authority",
+    "tech_literacy": "high",
+    "relationship_to_power": "disenfranchised",
+    "starting_resources": "minimal",
+    "personality_traits": ["resourceful", "anxious under pressure", "loyal to friends", "resents gatekeeping"],
+    "speech_patterns": "short sentences, mixes Kannada and English, calls people 'boss' or 'anna', sarcastic when nervous"
+  },
+  "backstory": "Failed 3 of 5 BCom exams at Christ University. Took a ₹500 USB drive loaded with tools from a friend who 'got out.' Now lives off chai and vada pav in a PG accommodation, hunting for a way up. The Starlink hack was an accident — but it works. His mother thinks he's still attending classes.",
+  "starting_crew_bonus": "Operator starts at loyalty 75 (shared struggle background)",
+  "faction_bias": {
+    "free_orbitals": 15,
+    "xai": 5,
+    "us_space_command": -10,
+    "china_aerospace": 0
+  },
+  "blind_spots": ["doesn't understand geopolitics", "assumes all authority is corrupt", "downplays personal danger"],
+  "voice_style": "first-person, informal. Swears in Kannada when stressed. Uses English for technical terms. Calls everyone 'boss' or 'anna.' Asks too many questions."
+}

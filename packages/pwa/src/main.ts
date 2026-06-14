@@ -1,306 +1,282 @@
-/**
- * Main app rendering — vanilla DOM, reactive via store subscriptions.
- */
-import { store, type AppState } from './lib/store'
+import './app.css'
+import { store } from './lib/store'
+import type { AppState, Persona } from './lib/types'
 import { PROVIDERS } from './lib/types'
 
-function el(tag: string, attrs: Record<string, string> = {}, ...children: (string | HTMLElement)[]): HTMLElement {
-  const e = document.createElement(tag)
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v)
-  for (const c of children) {
-    if (typeof c === 'string') e.appendChild(document.createTextNode(c))
-    else e.appendChild(c)
-  }
+// ── Helpers ──
+function $<T extends HTMLElement>(tag: string, cls = '', ...kids: (string | HTMLElement)[]): T {
+  const e = document.createElement(tag) as T
+  if (cls) e.className = cls
+  for (const k of kids) typeof k === 'string' ? e.appendChild(document.createTextNode(k)) : e.appendChild(k)
   return e
 }
 
-// ─── Welcome View ─────────────────────────────────────────────
+// ── Build the UI once ──
+const root = document.getElementById('app')!
 
-function renderWelcome(s: AppState): HTMLElement {
-  const container = el('div', { class: 'view welcome' })
+// Panels (only one visible at a time)
+const welcomeEl = $<HTMLDivElement>('div', 'view welcome')
+const gameEl = $<HTMLDivElement>('div', 'view', $('p', '', 'Starting game...'))
+const historyEl = $<HTMLDivElement>('div', 'view history-view')
+const statusEl = $<HTMLDivElement>('div', 'view')
+const allPanels = { welcome: welcomeEl, game: gameEl, history: historyEl, status: statusEl }
 
-  container.appendChild(el('h1', {}, 'The Lagrange Job'))
-  container.appendChild(el('p', { class: 'tagline' },
-    '2030. Orbital data centers. AGI labs. Humanoid factories.\nYou decide who gets there first — and what they find.'
-  ))
+root.append(welcomeEl, gameEl, historyEl, statusEl)
 
-  // API Key Input
-  const keyGroup = el('div', { class: 'key-input' })
-  keyGroup.appendChild(el('label', {}, 'API Key'))
-  const keyInput = el('input', {
-    type: 'password',
-    placeholder: 'sk-... or paste your key',
-    value: s.apiKey,
-  }) as HTMLInputElement
-  keyInput.oninput = () => {
-    store.set({ apiKey: keyInput.value })
-    store.persistKey('apiKey')
-  }
-  keyGroup.appendChild(keyInput)
-  container.appendChild(keyGroup)
+// ── Welcome panel ──
+welcomeEl.innerHTML = `
+  <h1>The Lagrange Job</h1>
+  <p class="tagline">2030. Orbital data centers. AGI labs. Humanoid factories.<br>You decide who gets there first — and what they find.</p>
+  <div class="key-input">
+    <label>API Key</label>
+    <input type="password" id="apiKeyInput" placeholder="sk-... or paste your key">
+  </div>
+  <div class="provider-select" id="providerBtns"></div>
+  <h2 id="personaHead" style="font-size:16px;margin-top:8px;display:none">Choose Your Persona</h2>
+  <div class="persona-grid" id="personaGrid"></div>
+  <div id="loadingPersonas" style="color:var(--text-dim);font-size:13px;margin-top:12px">Loading personas...</div>
+  <button class="start-btn" id="startBtn" disabled>▶ BEGIN</button>
+  <p id="errorMsg" style="color:var(--danger);font-size:13px;margin-top:8px;display:none"></p>
+`
 
-  // Provider selector
-  const provGroup = el('div', { class: 'provider-select' })
+const apiInput = document.getElementById('apiKeyInput') as HTMLInputElement
+const provBtns = document.getElementById('providerBtns')!
+const personaGrid = document.getElementById('personaGrid')!
+const personaHead = document.getElementById('personaHead')!
+const loadingP = document.getElementById('loadingPersonas')!
+const startBtn = document.getElementById('startBtn') as HTMLButtonElement
+const errorEl = document.getElementById('errorMsg')!
+
+// API key input: update store on blur/enter, not on every keystroke
+apiInput.addEventListener('change', () => store.setApiKey(apiInput.value))
+apiInput.value = store.get().apiKey
+
+// Provider buttons
+function buildProviderBtns() {
+  provBtns.innerHTML = ''
   for (const [id, p] of Object.entries(PROVIDERS)) {
-    const btn = el('button', {
-      class: `provider-btn ${s.selectedProvider === id ? 'active' : ''}`,
-    }, p.name)
-    btn.onclick = () => {
-      store.set({ selectedProvider: id })
-      store.persistKey('provider')
+    const btn = $<HTMLButtonElement>('button', `provider-btn ${store.get().selectedProvider === id ? 'active' : ''}`, p.name)
+    btn.onclick = () => { store.setProvider(id); buildProviderBtns() }
+    provBtns.appendChild(btn)
+  }
+}
+buildProviderBtns()
+
+// Persona cards
+let personaCards: HTMLElement[] = []
+function buildPersonaCards(personas: Persona[]) {
+  personaGrid.innerHTML = ''
+  personaCards = []
+  loadingP.style.display = 'none'
+  if (personas.length === 0) return
+
+  personaHead.style.display = 'block'
+  for (const p of personas) {
+    const card = $<HTMLDivElement>('div', `persona-card ${store.get().selectedPersona?.id === p.id ? 'selected' : ''}`)
+    card.append($('div', 'name', p.name), $('div', 'desc', p.tagline))
+    card.onclick = () => {
+      store.selectPersona(p)
+      personaCards.forEach(c => c.classList.remove('selected'))
+      card.classList.add('selected')
+      updateStartBtn()
     }
-    provGroup.appendChild(btn)
+    personaCards.push(card)
+    personaGrid.appendChild(card)
   }
-  keyGroup.appendChild(provGroup)
-
-  // Persona grid
-  if (s.personas.length > 0) {
-    container.appendChild(el('h2', { style: 'font-size:16px;margin-top:8px;' }, 'Choose Your Persona'))
-
-    const grid = el('div', { class: 'persona-grid' })
-    for (const p of s.personas) {
-      const card = el('div', {
-        class: `persona-card ${s.selectedPersona?.id === p.id ? 'selected' : ''}`,
-      })
-      card.appendChild(el('div', { class: 'name' }, p.name))
-      card.appendChild(el('div', { class: 'desc' }, p.tagline))
-      card.onclick = () => store.set({ selectedPersona: p })
-      grid.appendChild(card)
-    }
-    container.appendChild(grid)
-  } else {
-    container.appendChild(el('p', { style: 'color:var(--text-dim);font-size:13px;margin-top:12px;' },
-      'Loading personas... (or play with a local .lagrange/persona.json)'
-    ))
-  }
-
-  // Start button
-  const startBtn = el('button', {
-    class: 'start-btn',
-    disabled: !s.selectedPersona || !s.apiKey ? 'true' : undefined,
-  }, '▶  BEGIN')
-  startBtn.onclick = () => store.startGame()
-  container.appendChild(startBtn)
-
-  // Error
-  if (s.error) {
-    container.appendChild(el('p', { style: 'color:var(--danger);font-size:13px;margin-top:8px;' }, s.error))
-  }
-
-  return container
 }
 
-// ─── Game View ────────────────────────────────────────────────
+function updateStartBtn() {
+  const s = store.get()
+  startBtn.disabled = !s.apiKey || !s.selectedPersona
+}
 
-function renderGame(s: AppState): HTMLElement {
-  const container = el('div', { class: 'view' })
+// Persona loading
+store.loadPersonas().then(() => buildPersonaCards(store.get().personas))
 
-  // Header
-  const header = el('div', { class: 'game-header' })
-  header.appendChild(el('span', { class: 'title' },
-    `Ch.${s.state?.chapter} · ${s.state?.personaName || ''}`
-  ))
-  const meta = el('span', { class: 'meta' },
-    `Scene ${s.state?.scene || 0}`
-  )
-  header.appendChild(meta)
-  container.appendChild(header)
+// Start button
+startBtn.onclick = () => store.startGame()
 
-  // Scene content
-  const scene = el('div', { class: 'scene' })
+// Error display
+function showError(msg: string | null) {
+  errorEl.textContent = msg
+  errorEl.style.display = msg ? 'block' : 'none'
+}
+
+// ── Game panel ── (rebuilt each time we switch to game view)
+function buildGame(s: AppState) {
+  const ch = s.state?.chapter || 1
+  const nm = s.state?.personaName || ''
+  const sc = s.state?.scene || 0
+  const cr = s.state?.credits || 0
+
+  gameEl.innerHTML = `
+    <div class="game-header">
+      <span class="title">Ch.${ch} · ${nm}</span>
+      <span class="meta">Scene ${sc}</span>
+    </div>
+    <div class="scene" id="sceneText"></div>
+    <div class="status-bar">
+      <span class="credits">₡${cr}</span>
+      <span class="tokens" id="tokenCount">0 tokens · $0.0000</span>
+    </div>
+    <div class="choices" id="choicesArea"></div>
+    <div class="bottom-nav">
+      <button class="nav-btn active"><span class="icon">🎮</span><span>Game</span></button>
+      <button class="nav-btn" id="histBtn"><span class="icon">📜</span><span>History</span></button>
+      <button class="nav-btn" id="statBtn"><span class="icon">📊</span><span>Status</span></button>
+      <button class="nav-btn" id="setupBtn"><span class="icon">⚙️</span><span>Setup</span></button>
+    </div>
+  `
+
+  // Wire nav buttons
+  gameEl.querySelector('#histBtn')!.addEventListener('click', () => store.setView('history'))
+  gameEl.querySelector('#statBtn')!.addEventListener('click', () => store.setView('status'))
+  gameEl.querySelector('#setupBtn')!.addEventListener('click', () => store.setView('welcome'))
+
+  renderGameContent(s)
+}
+
+function renderGameContent(s: AppState) {
+  const sceneEl = document.getElementById('sceneText')
+  const choicesEl = document.getElementById('choicesArea')
+  const tokenEl = document.getElementById('tokenCount')
+  if (!sceneEl || !choicesEl) return
+
+  // Scene text
   if (s.lastScene) {
-    // Strip state block and render
     const clean = s.lastScene.replace(/---STATE---[\s\S]*?(?:---|$)/, '').trim()
-    scene.appendChild(el('p', {}, clean))
+    sceneEl.innerHTML = `<p>${escapeHtml(clean.replace(/\n/g, '<br>'))}</p>`
   } else if (s.loading) {
-    const loading = el('div', { class: 'loading' })
-    loading.appendChild(el('div', { class: 'spinner' }))
-    loading.appendChild(el('span', {}, 'Generating scene...'))
-    scene.appendChild(loading)
+    sceneEl.innerHTML = '<div class="loading"><div class="spinner"></div><span>Generating scene...</span></div>'
   }
-  container.appendChild(scene)
 
-  // Status bar
-  const status = el('div', { class: 'status-bar' })
-  if (s.state) {
-    status.appendChild(el('span', { class: 'credits' }, `₡${s.state.credits}`))
-    status.appendChild(el('span', { class: 'tokens' },
-      `${s.state.totalTokensInput + s.state.totalTokensOutput} tokens · $${s.state.costEstimateUsd.toFixed(4)}`
-    ))
+  // Token count
+  if (tokenEl && s.state) {
+    const tot = s.state.totalTokensInput + s.state.totalTokensOutput
+    tokenEl.textContent = `${tot.toLocaleString()} tokens · $${s.state.costEstimateUsd.toFixed(4)}`
   }
-  container.appendChild(status)
 
   // Choices
-  const choices = el('div', { class: 'choices' })
-
+  choicesEl.innerHTML = ''
   if (s.loading) {
-    // Show spinner inline
-    const loading = el('div', { class: 'loading' })
-    loading.appendChild(el('div', { class: 'spinner' }))
-    loading.appendChild(el('span', {}, 'Thinking...'))
-    choices.appendChild(loading)
-  } else if (s.lastScene) {
-    // Extract numbered choices from the scene text
-    const choiceMatch = s.lastScene.match(/\[\d+\].*?(?=\n---STATE|---|\n\n|$)/gs)
-    const foundChoices: string[] = []
-    if (choiceMatch) {
-      for (const c of choiceMatch) {
-        const trimmed = c.trim()
-        if (trimmed && trimmed.match(/^\[\d\]/)) {
-          foundChoices.push(trimmed)
-        }
-      }
-    }
-
-    if (foundChoices.length > 0) {
-      for (const choice of foundChoices.slice(0, 4)) {
-        const btn = el('button', { class: 'choice-btn' }, choice)
-        btn.onclick = () => store.submitChoice(choice)
-        choices.appendChild(btn)
-      }
+    choicesEl.innerHTML = '<div class="loading"><div class="spinner"></div><span>Thinking...</span></div>'
+  } else if (s.lastScene && s.state) {
+    // Extract choices from scene text
+    const lines = s.lastScene.split('\n')
+    const choiceLines = lines.filter(l => /^\[\d\]/.test(l.trim())).slice(0, 4)
+    for (const cl of choiceLines) {
+      const btn = $<HTMLButtonElement>('button', 'choice-btn', cl.trim())
+      btn.onclick = () => store.submitChoice(cl.trim())
+      choicesEl.appendChild(btn)
     }
 
     // Free-form input
-    const freeRow = el('div', { class: 'free-input' })
-    const freeInput = el('input', {
-      type: 'text',
-      placeholder: 'Type your own action...',
-    }) as HTMLInputElement
-    const goBtn = el('button', {}, '→')
-    goBtn.onclick = () => {
-      if (freeInput.value.trim()) {
-        store.submitChoice(freeInput.value.trim())
-        freeInput.value = ''
-      }
-    }
-    freeInput.onkeydown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') goBtn.click()
-    }
-    freeRow.appendChild(freeInput)
-    freeRow.appendChild(goBtn)
-    choices.appendChild(freeRow)
+    const row = $<HTMLDivElement>('div', 'free-input')
+    const inp = $<HTMLInputElement>('input', '')
+    inp.type = 'text'; inp.placeholder = 'Type your own action...'
+    const go = $<HTMLButtonElement>('button', '', '→')
+    go.onclick = () => { if (inp.value.trim()) { store.submitChoice(inp.value.trim()); inp.value = '' } }
+    inp.onkeydown = (e: KeyboardEvent) => { if (e.key === 'Enter') go.click() }
+    row.append(inp, go)
+    choicesEl.appendChild(row)
   }
-
-  container.appendChild(choices)
-
-  // Bottom nav
-  const nav = el('div', { class: 'bottom-nav' })
-  const navItems = [
-    { icon: '🎮', label: 'Game', view: 'game' as const },
-    { icon: '📜', label: 'History', view: 'history' as const },
-    { icon: '📊', label: 'Status', view: 'status' as const },
-    { icon: '⚙️', label: 'Setup', view: 'welcome' as const },
-  ]
-  for (const item of navItems) {
-    const btn = el('button', {
-      class: `nav-btn ${s.view === item.view ? 'active' : ''}`,
-    })
-    btn.appendChild(el('span', { class: 'icon' }, item.icon))
-    btn.appendChild(el('span', {}, item.label))
-    btn.onclick = () => store.setView(item.view)
-    nav.appendChild(btn)
-  }
-  container.appendChild(nav)
-
-  return container
 }
 
-// ─── History View ─────────────────────────────────────────────
-
-function renderHistory(s: AppState): HTMLElement {
-  const container = el('div', { class: 'view history-view' })
-
-  const header = el('div', { class: 'game-header' })
-  header.appendChild(el('span', { class: 'title' }, '📜 Transcript'))
-  header.appendChild(el('span', { class: 'meta' }, `${s.messages.length} messages`))
-  container.appendChild(header)
-
-  const scene = el('div', { class: 'scene' })
+// ── History panel ──
+function buildHistory(s: AppState) {
+  historyEl.innerHTML = `
+    <div class="game-header">
+      <span class="title">📜 Transcript</span>
+      <span class="meta">${s.messages.length} messages</span>
+    </div>
+    <div class="scene" id="histContent"></div>
+    <button id="backBtn1" style="margin-top:12px;background:var(--surface2);color:var(--text)">← Back to Game</button>
+  `
+  const content = document.getElementById('histContent')!
+  content.innerHTML = ''
   for (const msg of s.messages) {
-    if (msg.role === 'system') continue // skip system prompts
-    const entry = el('div', { class: 'entry' })
-    const label = msg.role === 'user' ? 'You' : 'Scene'
-    entry.appendChild(el('div', { class: `role-${msg.role}` },
-      `[${label}]`
-    ))
-    const clean = msg.content.replace(/---STATE---[\s\S]*?(?:---|$)/, '').trim()
-    entry.appendChild(el('div', {}, clean.slice(0, 500)))
-    scene.appendChild(entry)
+    if (msg.role === 'system') continue
+    const entry = $('div', 'entry')
+    entry.append(
+      $('div', `role-${msg.role}`, `[${msg.role === 'user' ? 'You' : 'Scene'}]`),
+      $('div', '', msg.content.replace(/---STATE---[\s\S]*?(?:---|$)/, '').trim().slice(0, 500))
+    )
+    content.appendChild(entry)
   }
-  container.appendChild(scene)
-
-  // Close button
-  const btn = el('button', {
-    style: 'margin-top:12px;background:var(--surface2);color:var(--text);',
-  }, '← Back to Game')
-  btn.onclick = () => store.setView('game')
-  container.appendChild(btn)
-
-  return container
+  historyEl.querySelector('#backBtn1')!.addEventListener('click', () => store.setView('game'))
 }
 
-// ─── Status View ──────────────────────────────────────────────
-
-function renderStatus(s: AppState): HTMLElement {
-  const container = el('div', { class: 'view' })
-  container.appendChild(el('h2', { style: 'margin-bottom:12px;' }, '📊 Status'))
-
+// ── Status panel ──
+function buildStatus(s: AppState) {
   if (!s.state) {
-    container.appendChild(el('p', { style: 'color:var(--text-dim);' }, 'No active game.'))
-    return container
+    statusEl.innerHTML = '<h2>📊 Status</h2><p style="color:var(--text-dim)">No active game.</p>'
+    return
   }
-
   const st = s.state
+  statusEl.innerHTML = `
+    <h2 style="margin-bottom:12px">📊 Status</h2>
+    <p style="margin:4px 0;font-size:14px">Persona: ${st.personaName}</p>
+    <p style="margin:4px 0;font-size:14px">Chapter: ${st.chapter} · Scene: ${st.scene}</p>
+    <p style="margin:4px 0;font-size:14px">Credits: ₡${st.credits}</p>
+    <p style="margin:4px 0;font-size:14px">Tokens: ${st.totalTokensInput.toLocaleString()} in / ${st.totalTokensOutput.toLocaleString()} out</p>
+    <p style="margin:4px 0;font-size:14px">Cost: $${st.costEstimateUsd.toFixed(4)}</p>
+    <p style="margin:8px 0 4px;font-size:14px">Faction Rep:</p>
+    ${Object.entries(st.factionRep).map(([k, v]) => `<p style="font-family:monospace;font-size:13px;padding-left:16px;color:var(--text-dim);margin:2px 0">${k}: ${v}</p>`).join('')}
+    <p style="margin:8px 0 4px;font-size:14px">Crew:</p>
+    ${Object.entries(st.crew).filter(([_, v]) => v).map(([k, v]) => `<p style="font-family:monospace;font-size:13px;padding-left:16px;color:var(--text-dim);margin:2px 0">${k}: ${v!.name || '?'} (L:${v!.loyalty} T:${v!.trauma})</p>`).join('')}
+    <button id="backBtn2" style="margin-top:16px;background:var(--surface2);color:var(--text)">← Back to Game</button>
+  `
+  statusEl.querySelector('#backBtn2')!.addEventListener('click', () => store.setView('game'))
+}
 
-  const lines = [
-    `Persona: ${st.personaName}`,
-    `Chapter: ${st.chapter} · Scene: ${st.scene}`,
-    `Credits: ₡${st.credits}`,
-    `Tokens: ${st.totalTokensInput.toLocaleString()} in / ${st.totalTokensOutput.toLocaleString()} out`,
-    `Cost: $${st.costEstimateUsd.toFixed(4)}`,
-    '',
-    'Faction Rep:',
-    ...Object.entries(st.factionRep).map(([k, v]) => `  ${k}: ${v}`),
-    '',
-    'Crew:',
-    ...Object.entries(st.crew)
-      .filter(([_, v]) => v)
-      .map(([k, v]) => `  ${k}: ${v!.name || '?'} (L:${v!.loyalty} T:${v!.trauma})`),
-  ]
+// ── Router ──
+function showPanel(name: string) {
+  for (const [k, v] of Object.entries(allPanels)) {
+    v.style.display = k === name ? '' : 'none'
+  }
+}
 
-  for (const line of lines) {
-    container.appendChild(el('p', { style: line.startsWith('  ') ? 'font-family:var(--font-mono);font-size:13px;padding-left:16px;color:var(--text-dim);margin:2px 0;' : 'margin:4px 0;font-size:14px;' }, line))
+function escapeHtml(s: string): string {
+  const d = document.createElement('div')
+  d.textContent = s
+  return d.innerHTML
+}
+
+// ── Subscribe to state changes ──
+store.sub((s: AppState) => {
+  // Show panel
+  showPanel(s.view)
+
+  // Always update error
+  showError(s.error)
+
+  // Welcome: update personas, key, start button
+  if (s.view === 'welcome') {
+    if (s.personas.length > 0 && personaGrid.children.length === 0) {
+      buildPersonaCards(s.personas)
+    }
+    updateStartBtn()
   }
 
-  const btn = el('button', {
-    style: 'margin-top:16px;background:var(--surface2);color:var(--text);',
-  }, '← Back to Game')
-  btn.onclick = () => store.setView('game')
-  container.appendChild(btn)
+  // Game: build or update
+  if (s.view === 'game') {
+    if (!gameEl.querySelector('.game-header')) {
+      buildGame(s)
+    } else {
+      renderGameContent(s)
+    }
+    // Update bottom nav active state
+    gameEl.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'))
+    const navBtns = gameEl.querySelectorAll('.nav-btn')
+    if (navBtns.length > 0) navBtns[0].classList.add('active')
+  }
 
-  return container
-}
+  // History/Status: rebuild
+  if (s.view === 'history') buildHistory(s)
+  if (s.view === 'status') buildStatus(s)
+})
 
-// ─── Router ───────────────────────────────────────────────────
-
-const RENDERERS: Record<string, (s: AppState) => HTMLElement> = {
-  welcome: renderWelcome,
-  game: renderGame,
-  history: renderHistory,
-  status: renderStatus,
-}
-
-function render(s: AppState) {
-  const root = document.getElementById('app')
-  if (!root) return
-  const fn = RENDERERS[s.view] || renderWelcome
-  root.innerHTML = ''
-  root.appendChild(fn(s))
-}
-
-// ─── Mount ────────────────────────────────────────────────────
-
-store.subscribe(render)
-
-// Initial render
-render(store.get())
+// ── Initial render ──
+const initState = store.get()
+showPanel(initState.view)
+if (initState.view === 'game') buildGame(initState)

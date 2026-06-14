@@ -1,4 +1,5 @@
-/** Persona type matching the CLI JSON schema. */
+/** Types for the PWA game. */
+
 export interface Persona {
   id: string
   name: string
@@ -11,19 +12,27 @@ export interface Persona {
     region: string
     socioeconomic: string
     occupation: string
+    education: string
     worldview: string
     tech_literacy: string
     relationship_to_power: string
     starting_resources: string
     personality_traits: string[]
+    speech_patterns: string
   }
   backstory: string
-  faction_bias: Record<string, number>
+  starting_crew_bonus: string
+  faction_bias: { [key: string]: number }
   blind_spots: string[]
   voice_style: string
 }
 
-/** Game state (subset of CLI state.json). */
+export interface CrewMember {
+  loyalty: number
+  trauma: number
+  name: string | null
+}
+
 export interface GameState {
   runId: string
   personaId: string
@@ -31,9 +40,15 @@ export interface GameState {
   chapter: number
   scene: number
   credits: number
-  factionRep: Record<string, number>
-  crew: Record<string, { loyalty: number; trauma: number; name: string | null } | null>
-  flags: Record<string, boolean | string | number>
+  factionRep: { [key: string]: number }
+  crew: {
+    operator: CrewMember | null
+    pilot: CrewMember | null
+    engi: CrewMember | null
+    suit: CrewMember | null
+    muscle: CrewMember | null
+  }
+  flags: { [key: string]: boolean }
   totalTokensInput: number
   totalTokensOutput: number
   costEstimateUsd: number
@@ -41,47 +56,19 @@ export interface GameState {
   ending: string | null
 }
 
-/** Conversation message for the LLM. */
 export interface Message {
   role: 'system' | 'user' | 'assistant'
   content: string
 }
 
-/** LLM provider configuration. */
 export interface ProviderConfig {
-  id: string
   name: string
+  model: string
   baseUrl: string
-  envKey: string
-  defaultModel: string
-  extraHeaders?: Record<string, string>
 }
 
 export const PROVIDERS: Record<string, ProviderConfig> = {
-  'opencode-zen': {
-    id: 'opencode-zen',
-    name: 'OpenCode Zen',
-    baseUrl: 'https://opencode.ai/zen/v1',
-    envKey: 'OPENCODE_ZEN_API_KEY',
-    defaultModel: 'deepseek-v4-flash',
-    extraHeaders: {
-      'User-Agent': 'Mozilla/5.0 Lagrange-PWA/0.2',
-      'Origin': 'https://lagrange-job.github.io',
-      'Referer': 'https://lagrange-job.github.io/',
-    },
-  },
-  openai: {
-    id: 'openai',
-    name: 'OpenAI',
-    baseUrl: 'https://api.openai.com/v1',
-    envKey: 'OPENAI_API_KEY',
-    defaultModel: 'gpt-4o-mini',
-  },
-  anthropic: {
-    id: 'anthropic',
-    name: 'Anthropic',
-    baseUrl: 'https://api.anthropic.com/v1',
-    envKey: 'ANTHROPIC_API_KEY',
-    defaultModel: 'claude-sonnet-4-20250514',
-  },
+  'opencode-zen': { name: 'OpenCode Zen', model: 'deepseek-v4-flash', baseUrl: 'https://opencode.ai/zen/v1' },
+  'openai': { name: 'OpenAI', model: 'gpt-4o', baseUrl: 'https://api.openai.com/v1' },
+  'anthropic': { name: 'Anthropic', model: 'claude-sonnet-4-20250514', baseUrl: 'https://api.anthropic.com/v1' },
 }

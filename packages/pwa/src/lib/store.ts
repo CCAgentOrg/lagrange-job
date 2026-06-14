@@ -1,202 +1,133 @@
 /**
- * Central application store — simple event-driven state.
- * No framework needed. Subscribers get notified on change.
+ * Central store — event-driven, with targeted DOM updates (no full re-render).
  */
 
-import type { Persona, GameState, Message, ProviderConfig } from './types'
-import { PROVIDERS } from './types'
-
-// ─── State Shape ──────────────────────────────────────────────
+import type { Persona, GameState, Message } from './types'
 
 export interface AppState {
   view: 'welcome' | 'game' | 'history' | 'status'
   loading: boolean
-
-  // Setup
   selectedPersona: Persona | null
   personas: Persona[]
   apiKey: string
   selectedProvider: string
-
-  // Game
   messages: Message[]
   lastScene: string
   state: GameState | null
-
-  // Errors
   error: string | null
 }
 
-// ─── Default State ────────────────────────────────────────────
-
-function loadPersisted<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(`lagrange.${key}`)
-    return raw ? JSON.parse(raw) : fallback
-  } catch { return fallback }
+function persist<T>(key: string, fallback: T): T {
+  try { const r = localStorage.getItem(`lag.${key}`); return r ? JSON.parse(r) : fallback }
+  catch { return fallback }
+}
+function save(key: string, val: unknown) {
+  try { localStorage.setItem(`lag.${key}`, JSON.stringify(val)) } catch {}
 }
 
 function defaultState(): AppState {
+  const gs = persist<GameState | null>('gameState', null)
   return {
-    view: 'welcome',
+    view: gs ? 'game' : 'welcome',
     loading: false,
-    selectedPersona: null,
+    selectedPersona: persist<Persona | null>('persona', null),
     personas: [],
-    apiKey: loadPersisted('apiKey', ''),
-    selectedProvider: loadPersisted('provider', 'opencode-zen'),
+    apiKey: persist<string>('apiKey', ''),
+    selectedProvider: persist<string>('provider', 'opencode-zen'),
     messages: [],
     lastScene: '',
-    state: loadPersisted<GameState | null>('gameState', null),
+    state: gs,
     error: null,
   }
 }
 
-// ─── Store ────────────────────────────────────────────────────
-
-type Listener = (state: AppState) => void
+type Listener = (s: AppState) => void
 
 class Store {
-  private state: AppState = defaultState()
-  private listeners: Set<Listener> = new Set()
+  private s: AppState = defaultState()
+  private ls: Set<Listener> = new Set()
 
-  get(): AppState { return this.state }
+  get = (): AppState => this.s
 
-  set(partial: Partial<AppState>) {
-    this.state = { ...this.state, ...partial }
-    this.listeners.forEach(fn => fn(this.state))
+  set = (p: Partial<AppState>) => {
+    this.s = { ...this.s, ...p }
+    this.ls.forEach(fn => fn(this.s))
   }
 
-  subscribe(fn: Listener): () => void {
-    this.listeners.add(fn)
-    return () => this.listeners.delete(fn)
-  }
+  sub = (fn: Listener): (() => void) => { this.ls.add(fn); return () => this.ls.delete(fn) }
 
-  // ─── Persistence helpers ──────────────────────────────────
-
-  persistKey(key: string) {
-    const v = (this.state as any)[key]
-    if (v !== undefined) {
-      localStorage.setItem(`lagrange.${key}`, JSON.stringify(v))
-    }
-  }
-
-  persistGameState() {
-    if (this.state.state) {
-      localStorage.setItem('lagrange.gameState', JSON.stringify(this.state.state))
-    }
-  }
-
-  // ─── Actions ──────────────────────────────────────────────
-
+  // ── Actions ──
   async loadPersonas() {
     const { fetchPersonas } = await import('./personas')
     try {
-      const personas = await fetchPersonas()
-      this.set({ personas })
-    } catch {
-      // Loaded nothing — user can still play with their own persona.json
-    }
+      const pp = await fetchPersonas()
+      this.set({ personas: pp })
+    } catch {}
   }
 
-  async startGame() {
-    const { loadTemplate, compileSystemPrompt } = await import('./templates')
+  setApiKey(v: string) { save('apiKey', v); this.set({ apiKey: v }) }
+  setProvider(v: string) { save('provider', v); this.set({ selectedProvider: v }) }
+  selectPersona(p: Persona | null) { save('persona', p); this.set({ selectedPersona: p }) }
 
-    const persona = this.state.selectedPersona
+  async startGame() {
+    const { compileSystemPrompt } = await import('./templates')
+    const persona = this.s.selectedPersona
     if (!persona) return
 
-    const initial: GameState = {
+    const gs: GameState = {
       runId: Date.now().toString(36),
       personaId: persona.id,
       personaName: persona.name,
-      chapter: 1,
-      scene: 0,
+      chapter: 1, scene: 0,
       credits: persona.profile.starting_resources === 'substantial' ? 50000
              : persona.profile.starting_resources === 'some' ? 5000 : 1000,
       factionRep: { ...persona.faction_bias },
-      crew: {
-        operator: { loyalty: 70, trauma: 0, name: 'Riya' },
-        pilot: { loyalty: 50, trauma: 0, name: null },
-        engi: null, suit: null, muscle: null,
-      },
-      flags: {},
-      totalTokensInput: 0,
-      totalTokensOutput: 0,
-      costEstimateUsd: 0,
-      completedAt: null,
-      ending: null,
+      crew: { operator: { loyalty: 70, trauma: 0, name: 'Riya' }, pilot: { loyalty: 50, trauma: 0, name: null }, engi: null, suit: null, muscle: null },
+      flags: {}, totalTokensInput: 0, totalTokensOutput: 0, costEstimateUsd: 0, completedAt: null, ending: null,
     }
+    save('gameState', gs)
 
-    const systemPrompt = await compileSystemPrompt(persona, initial)
-
-    this.set({
-      view: 'game',
-      state: initial,
-      messages: [{ role: 'system', content: systemPrompt }],
-      lastScene: '',
-      error: null,
-    })
-    this.persistGameState()
-
-    // Generate first scene
+    const prompt = await compileSystemPrompt(persona, gs)
+    this.set({ view: 'game', state: gs, messages: [{ role: 'system', content: prompt }], lastScene: '', error: null })
     await this.generateScene()
   }
 
   async generateScene() {
     const { callLlm } = await import('./llm')
-    const provider = PROVIDERS[this.state.selectedProvider] || PROVIDERS['opencode-zen']
-    const key = this.state.apiKey
+    const { PROVIDERS } = await import('./types')
+    const prov = PROVIDERS[this.s.selectedProvider]
+    const key = this.s.apiKey
 
-    if (!key) {
-      this.set({ error: 'Enter an API key first', view: 'welcome' })
-      return
-    }
-
+    if (!key) { this.set({ error: 'Enter an API key', view: 'welcome' }); return }
     this.set({ loading: true, error: null })
 
     try {
-      const [content, inpTok, outTok] = await callLlm(this.state.messages, key, provider)
-      const s = this.state.state!
-      s.totalTokensInput += inpTok
-      s.totalTokensOutput += outTok
+      const [content, inp, out] = await callLlm(this.s.messages, key, prov)
+      const st = this.s.state!
+      st.totalTokensInput += inp; st.totalTokensOutput += out
 
-      // Parse state from response
-      const stateMatch = content.match(/---STATE---\n(.*?)\n(?:---|$)/s)
-      if (stateMatch) {
-        try {
-          const parsed = JSON.parse(stateMatch[1])
-          Object.assign(s, parsed)
-        } catch { /* keep existing state */ }
-      }
+      const m = content.match(/---STATE---\n(.*?)\n(?:---|$)/s)
+      if (m) try { Object.assign(st, JSON.parse(m[1])) } catch {}
 
-      // Add assistant response to messages
-      const msgs = [...this.state.messages, { role: 'assistant' as const, content }]
-      this.set({ messages: msgs, lastScene: content, state: s, loading: false })
-      this.persistGameState()
-    } catch (err: any) {
-      this.set({ error: err.message || 'LLM call failed', loading: false })
+      const msgs = [...this.s.messages, { role: 'assistant' as const, content }]
+      this.set({ messages: msgs, lastScene: content, state: st, loading: false })
+      save('gameState', st)
+    } catch (e: any) {
+      this.set({ error: e.message || 'LLM call failed', loading: false })
     }
   }
 
-  async submitChoice(choice: string) {
-    if (!choice.trim() || this.state.loading) return
-
-    const msgs = [...this.state.messages, { role: 'user' as const, content: choice.trim() }]
-    const s = this.state.state!
-    s.scene = (s.scene || 0) + 1
-    this.set({ messages: msgs, state: s })
-    this.persistGameState()
-
+  async submitChoice(text: string) {
+    if (!text.trim() || this.s.loading) return
+    const msgs = [...this.s.messages, { role: 'user' as const, content: text.trim() }]
+    const st = this.s.state!; st.scene = (st.scene || 0) + 1
+    this.set({ messages: msgs, state: st })
+    save('gameState', st)
     await this.generateScene()
   }
 
-  setView(view: AppState['view']) {
-    this.set({ view })
-  }
+  setView(v: AppState['view']) { this.set({ view: v }) }
 }
 
 export const store = new Store()
-
-// Auto-initialize
-if (typeof window !== 'undefined') {
-  store.loadPersonas()
-}
+if (typeof window !== 'undefined') store.loadPersonas()
