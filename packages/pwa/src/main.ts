@@ -1,7 +1,8 @@
 import './app.css'
 import { store } from './lib/store'
-import type { AppState, Persona } from './lib/types'
+import type { Persona } from './lib/types'
 import { PROVIDERS } from './lib/types'
+import type { AppState } from './lib/store'
 
 // ── Helpers ──
 function $<T extends HTMLElement>(tag: string, cls = '', ...kids: (string | HTMLElement)[]): T {
@@ -14,7 +15,6 @@ function $<T extends HTMLElement>(tag: string, cls = '', ...kids: (string | HTML
 // ── Build the UI once ──
 const root = document.getElementById('app')!
 
-// Panels (only one visible at a time)
 const welcomeEl = $<HTMLDivElement>('div', 'view welcome')
 const gameEl = $<HTMLDivElement>('div', 'view', $('p', '', 'Starting game...'))
 const historyEl = $<HTMLDivElement>('div', 'view history-view')
@@ -47,11 +47,9 @@ const loadingP = document.getElementById('loadingPersonas')!
 const startBtn = document.getElementById('startBtn') as HTMLButtonElement
 const errorEl = document.getElementById('errorMsg')!
 
-// API key input: update store on blur/enter, not on every keystroke
 apiInput.addEventListener('change', () => store.setApiKey(apiInput.value))
 apiInput.value = store.get().apiKey
 
-// Provider buttons
 function buildProviderBtns() {
   provBtns.innerHTML = ''
   for (const [id, p] of Object.entries(PROVIDERS)) {
@@ -62,7 +60,6 @@ function buildProviderBtns() {
 }
 buildProviderBtns()
 
-// Persona cards
 let personaCards: HTMLElement[] = []
 function buildPersonaCards(personas: Persona[]) {
   personaGrid.innerHTML = ''
@@ -90,19 +87,15 @@ function updateStartBtn() {
   startBtn.disabled = !s.apiKey || !s.selectedPersona
 }
 
-// Persona loading
 store.loadPersonas().then(() => buildPersonaCards(store.get().personas))
-
-// Start button
 startBtn.onclick = () => store.startGame()
 
-// Error display
 function showError(msg: string | null) {
   errorEl.textContent = msg
   errorEl.style.display = msg ? 'block' : 'none'
 }
 
-// ── Game panel ── (rebuilt each time we switch to game view)
+// ── Game panel ──
 function buildGame(s: AppState) {
   const ch = s.state?.chapter || 1
   const nm = s.state?.personaName || ''
@@ -114,6 +107,7 @@ function buildGame(s: AppState) {
       <span class="title">Ch.${ch} · ${nm}</span>
       <span class="meta">Scene ${sc}</span>
     </div>
+    <p id="gameError" style="color:var(--danger);font-size:13px;margin:8px 0;display:none"></p>
     <div class="scene" id="sceneText"></div>
     <div class="status-bar">
       <span class="credits">₡${cr}</span>
@@ -128,7 +122,6 @@ function buildGame(s: AppState) {
     </div>
   `
 
-  // Wire nav buttons
   gameEl.querySelector('#histBtn')!.addEventListener('click', () => store.setView('history'))
   gameEl.querySelector('#statBtn')!.addEventListener('click', () => store.setView('status'))
   gameEl.querySelector('#setupBtn')!.addEventListener('click', () => store.setView('welcome'))
@@ -140,9 +133,16 @@ function renderGameContent(s: AppState) {
   const sceneEl = document.getElementById('sceneText')
   const choicesEl = document.getElementById('choicesArea')
   const tokenEl = document.getElementById('tokenCount')
+  const gameErrorEl = document.getElementById('gameError')
+
+  // Show/hide error
+  if (gameErrorEl) {
+    gameErrorEl.textContent = s.error || ''
+    gameErrorEl.style.display = s.error ? 'block' : 'none'
+  }
+
   if (!sceneEl || !choicesEl) return
 
-  // Scene text
   if (s.lastScene) {
     const clean = s.lastScene.replace(/---STATE---[\s\S]*?(?:---|$)/, '').trim()
     sceneEl.innerHTML = `<p>${escapeHtml(clean.replace(/\n/g, '<br>'))}</p>`
@@ -150,18 +150,15 @@ function renderGameContent(s: AppState) {
     sceneEl.innerHTML = '<div class="loading"><div class="spinner"></div><span>Generating scene...</span></div>'
   }
 
-  // Token count
   if (tokenEl && s.state) {
     const tot = s.state.totalTokensInput + s.state.totalTokensOutput
     tokenEl.textContent = `${tot.toLocaleString()} tokens · $${s.state.costEstimateUsd.toFixed(4)}`
   }
 
-  // Choices
   choicesEl.innerHTML = ''
   if (s.loading) {
     choicesEl.innerHTML = '<div class="loading"><div class="spinner"></div><span>Thinking...</span></div>'
   } else if (s.lastScene && s.state) {
-    // Extract choices from scene text
     const lines = s.lastScene.split('\n')
     const choiceLines = lines.filter(l => /^\[\d\]/.test(l.trim())).slice(0, 4)
     for (const cl of choiceLines) {
@@ -170,7 +167,6 @@ function renderGameContent(s: AppState) {
       choicesEl.appendChild(btn)
     }
 
-    // Free-form input
     const row = $<HTMLDivElement>('div', 'free-input')
     const inp = $<HTMLInputElement>('input', '')
     inp.type = 'text'; inp.placeholder = 'Type your own action...'
@@ -242,15 +238,11 @@ function escapeHtml(s: string): string {
   return d.innerHTML
 }
 
-// ── Subscribe to state changes ──
+// ── Subscribe ──
 store.sub((s: AppState) => {
-  // Show panel
   showPanel(s.view)
-
-  // Always update error
   showError(s.error)
 
-  // Welcome: update personas, key, start button
   if (s.view === 'welcome') {
     if (s.personas.length > 0 && personaGrid.children.length === 0) {
       buildPersonaCards(s.personas)
@@ -258,25 +250,21 @@ store.sub((s: AppState) => {
     updateStartBtn()
   }
 
-  // Game: build or update
   if (s.view === 'game') {
     if (!gameEl.querySelector('.game-header')) {
       buildGame(s)
     } else {
       renderGameContent(s)
     }
-    // Update bottom nav active state
     gameEl.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'))
     const navBtns = gameEl.querySelectorAll('.nav-btn')
     if (navBtns.length > 0) navBtns[0].classList.add('active')
   }
 
-  // History/Status: rebuild
   if (s.view === 'history') buildHistory(s)
   if (s.view === 'status') buildStatus(s)
 })
 
-// ── Initial render ──
 const initState = store.get()
 showPanel(initState.view)
 if (initState.view === 'game') buildGame(initState)
